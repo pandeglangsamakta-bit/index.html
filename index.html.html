@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Absensi Siswa SMAN 2 Pandeglang</title>
+<style>
+  :root {
+    --silver-light: #e0e0e0;
+    --silver-dark: #a9a9a9;
+    --blue: #004aad;
+    --white: #fff;
+  }
+  body {
+    font-family: "Poppins", sans-serif;
+    background: var(--silver-light);
+    margin: 0;
+    padding: 0;
+    display: flex;
+    justify-content: center;
+  }
+  .container {
+    max-width: 480px;
+    background: var(--white);
+    margin: 20px;
+    padding: 18px;
+    border-radius: 16px;
+    box-shadow: 0 6px 24px rgba(0,0,0,0.1);
+  }
+  .logo { text-align: center; }
+  .logo img { width: 100px; border-radius: 50%; }
+  h1 { text-align: center; color: var(--blue); margin: 8px 0; }
+  input, button {
+    width: 100%;
+    padding: 10px;
+    border-radius: 10px;
+    margin: 8px 0;
+    border: 1px solid var(--silver-dark);
+    font-size: 15px;
+  }
+  button {
+    background: var(--blue);
+    color: white;
+    border: none;
+    cursor: pointer;
+  }
+  button:hover { background: #00347a; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="logo">
+    <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/6/6e/Lambang_SMAN_2_Pandeglang.png/240px-Lambang_SMAN_2_Pandeglang.png">
+  </div>
+  <h1>Absensi Siswa<br>SMAN 2 Pandeglang</h1>
+
+  <div id="login">
+    <input id="nisn" placeholder="Masukkan NISN">
+    <button id="loginBtn">Login</button>
+  </div>
+
+  <div id="absenArea" class="hidden">
+    <h3 id="infoSiswa"></h3>
+    <button id="hadirBtn">📸 Hadir (Selfie)</button>
+    <button id="izinBtn">📝 Izin (Upload Surat)</button>
+    <input type="file" id="izinFile" accept="image/*,application/pdf" class="hidden">
+    <video id="video" autoplay playsinline class="hidden"></video>
+    <canvas id="canvas" class="hidden"></canvas>
+  </div>
+
+  <p id="status" style="text-align:center;color:gray;"></p>
+</div>
+
+<script>
+const SHEET_URL = "https://script.google.com/macros/s/AKfycbxOXQUO8gG3U6XKqs982Gi5esgIBsplKTtP0_rngKBJggJB7OfF-zdLmULX1_TJNCjp/exec"; // URL Web App dari Google Apps Script
+let currentNISN = "";
+let currentNama = "";
+let currentKelas = "";
+
+document.getElementById("loginBtn").onclick = async () => {
+  const nisn = document.getElementById("nisn").value.trim();
+  if (!nisn) return alert("Masukkan NISN terlebih dahulu");
+
+  const res = await fetch(SHEET_URL);
+  const siswa = await res.json();
+  const ditemukan = siswa.find(s => s.nisn === nisn);
+
+  if (!ditemukan) {
+    alert("NISN tidak ditemukan");
+    return;
+  }
+
+  currentNISN = nisn;
+  currentNama = ditemukan.nama;
+  currentKelas = ditemukan.kelas;
+
+  document.getElementById("login").classList.add("hidden");
+  document.getElementById("absenArea").classList.remove("hidden");
+  document.getElementById("infoSiswa").innerText = `${ditemukan.nama} (${ditemukan.kelas})`;
+};
+
+document.getElementById("hadirBtn").onclick = async () => {
+  const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+  const video = document.getElementById("video");
+  video.srcObject = stream;
+  video.classList.remove("hidden");
+
+  setTimeout(() => {
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    ctx.drawImage(video, 0, 0);
+    const data = canvas.toDataURL("image/jpeg", 0.8);
+    stream.getTracks().forEach(t => t.stop());
+    video.classList.add("hidden");
+    kirimAbsensi("Hadir", data);
+  }, 2500);
+};
+
+document.getElementById("izinBtn").onclick = () => {
+  document.getElementById("izinFile").click();
+};
+document.getElementById("izinFile").onchange = (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => kirimAbsensi("Izin", reader.result);
+  reader.readAsDataURL(file);
+};
+
+async function kirimAbsensi(status, fileData) {
+  document.getElementById("status").innerText = "Mengirim ke Google Sheet...";
+  try {
+    const res = await fetch(SHEET_URL, {
+      method: "POST",
+      body: JSON.stringify({ nisn: currentNISN, status, fileData }),
+      headers: { "Content-Type": "application/json" }
+    });
+    const data = await res.json();
+    if (data.success) {
+      document.getElementById("status").innerText = "Absensi berhasil disimpan ✅";
+    } else {
+      document.getElementById("status").innerText = "Gagal simpan: " + data.error;
+    }
+  } catch (err) {
+    document.getElementById("status").innerText = "Error: " + err.message;
+  }
+}
+</script>
+</body>
+</html>
